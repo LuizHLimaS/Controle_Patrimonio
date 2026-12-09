@@ -1,0 +1,58 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Patrimonios {
+  id             Int     @id @default(autoincrement())
+  cd_patrimonial Int     @unique
+  descricao      String?
+  setor_id Int
+  setor    Setores @relation(fields: [setor_id], references: [id])
+  data_movimentacao DateTime?
+  situacao          String
+  observacao        String?
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
+  deleted_at        DateTime?
+
+  historicos Historico[]
+}
+
+model Setores {
+  id        Int     @id @default(autoincrement())
+  nome      String
+  descricao String?
+
+  patrimonios Patrimonios[]
+}
+
+model Users {
+  id         Int      @id @default(autoincrement())
+  username   String   @unique
+  email      String   @unique
+  password   String
+  role       String
+  active      Boolean  @default(true)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  historicos Historico[]
+}
+
+model Historico {
+  id Int @id @default(autoincrement())
+
+  patrimonio_id Int
+  patrimonio    Patrimonios @relation(fields: [patrimonio_id], references: [id])
+
+  user_id Int
+  user    Users @relation(fields: [user_id], references: [id])
+
+  acao       String
+  data_acao  DateTime
+  observacao String?
+}
