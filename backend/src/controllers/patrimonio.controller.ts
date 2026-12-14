@@ -3,7 +3,8 @@ import type { Request, Response } from "express";
 import { Prisma } from "@prisma/client";
 import { createPatrimonio, getAllPatrimonios, getPatrimonioById, updatePatrimonio, deletePatrimonio } from "../services/patrimonio.service.js";
 import { listPatrimoniosSchema, createPatrimonioSchema, updatePatrimonioSchema } from "../validators/patrimonio.validator.js";
-import { analisarPlanilha, compararSetores } from "../services/patrimonioImport.service.js";
+import { analisarPlanilha, compararSetores, prepararImportacao, confirmarImportacao, type DecisoesImportacao } from "../services/patrimonioImport.service.js";
+import { exportarPatrimoniosExcel } from "../services/patrimonioExport.service.js";
 import { uploadPlanilha } from "../middlewares/uploadPlanilha.middleware.js";
 
 export async function index(req: Request, res: Response) {
@@ -280,6 +281,168 @@ export async function previewImport(req: Request, res: Response) {
       error: error instanceof Error
         ? error.message
         : "Erro desconhecido."
+    });
+  }
+}
+
+export async function prepareImport(
+  req: Request,
+  res: Response
+) {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        message: "Envie uma planilha no campo 'arquivo'."
+      });
+    }
+
+    if (typeof req.body.decisoes !== "string") {
+      return res.status(400).json({
+        message: "Envie as decisões no campo 'decisoes'."
+      });
+    }
+
+    let decisoes: DecisoesImportacao;
+
+    try{
+      decisoes = JSON.parse(req.body.decisoes);
+    } catch {
+      return res.status(400).json({
+        message: "O campo 'decisoes' contém um JSON inválido."
+      });
+    }
+
+    if (
+      !decisoes ||
+      typeof decisoes !== "object" ||
+      !Array.isArray(decisoes.decisoesSetores) ||
+      !Array.isArray(decisoes.decisoesSemSetor)
+    ) {
+      return res.status(400).json({
+        message: "A estrutura das decisões é invalida",
+        esperado: {
+          decisoesSetores: [],
+          decisoesSemSetor: []
+        }
+      });
+    }
+
+    const resultadoPlanilha = await analisarPlanilha(req.file.buffer);
+
+    const resultado = await prepararImportacao(
+      resultadoPlanilha.patrimonios,
+      decisoes
+    );
+
+    return res.status(
+      resultado.prontoParaImportar ? 200 : 422
+    ).json({
+      message: resultado.prontoParaImportar ? "Importação preparada com sucesso." : "Existem pendências que precisam ser resolvidas.",
+      arquivo: req.file.originalname,
+      ...resultado
+    });
+
+  } catch (error) {
+    console.error("Erro ao preparar importação: ", error);
+
+    return res.status(500).json({
+      message: "Erro interno ao preparar a importação."
+    })
+  }  
+}
+
+
+export async function confirmImport(req: Request,res: Response) {
+  try {
+    if (!req.file) {
+      return res.status(400).json({message: "Envie uma planilha no campo 'arquivo'."});
+    }
+
+    if (typeof req.body.decisoes !== "string") {
+      return res.status(400).json({message: "Envie as decisões no campo 'decisoes'."});
+    }
+
+    const userId = Number(req.session.userid);
+
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(401).json({message: "Usuário não autenticado."});
+    }
+
+    let decisoes: DecisoesImportacao;
+
+    try {
+      decisoes = JSON.parse(req.body.decisoes);
+    } catch {
+      return res.status(400).json({message: "O campo 'decisoes' contém um JSON inválido."});
+    }
+
+    if (
+      !decisoes ||
+      typeof decisoes !== "object" ||
+      !Array.isArray(decisoes.decisoesSetores) ||
+      !Array.isArray(decisoes.decisoesSemSetor)
+    ) {
+      return res.status(400).json({message: "A estrutura das decisões é inválida.",esperado: {decisoesSetores: [],decisoesSemSetor: []}});
+    }
+
+    const resultadoPlanilha = await analisarPlanilha(req.file.buffer);
+
+    const resultado = await confirmarImportacao(
+      resultadoPlanilha.patrimonios,
+      decisoes,
+      userId
+    );
+
+    if (!resultado.sucesso) {
+      return res.status(422).json(resultado);
+    }
+
+    return res.status(200).json({
+      arquivo: req.file.originalname,
+      ...resultado
+    });
+
+  } catch (error) {
+    console.error("Erro ao confirmar importação:", error);
+
+    return res.status(500).json({
+      message: error instanceof Error
+        ? error.message
+        : "Erro interno ao confirmar a importação."
+    });
+  }
+}
+
+export async function exportarPatrimonios(req: Request, res: Response) {
+  try {
+    const arquivo = await exportarPatrimoniosExcel();
+
+    const dataAtual = new Date()
+      .toISOString()
+      .slice(0, 10);
+
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="patrimonios_${dataAtual}.xlsx"`
+    );
+
+    res.setHeader(
+      "Content-Length",
+      arquivo.length
+    );
+
+    return res.status(200).send(arquivo);
+
+  } catch (error) {
+    console.error("Erro ao exportar patrimônios:", error);
+
+    return res.status(500).json({
+      message: "Erro interno ao exportar patrimônios.",
     });
   }
 }
