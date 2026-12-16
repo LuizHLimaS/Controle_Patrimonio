@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const listPatrimoniosSchema = z.object({
+export const ListPatrimoniosSchema = z.object({
   page: z.preprocess(
     (value) => value === undefined || value === "" ? 1 : value,
     z.coerce.number().int().min(1)
@@ -16,6 +16,13 @@ export const listPatrimoniosSchema = z.object({
     z.coerce.number().int().positive().optional()
   ),
 
+  descricao: z.preprocess(
+    (value) => typeof value === "string" && value.trim() === ""
+      ? undefined
+      : value,
+    z.string().trim().min(1).optional()
+  ),
+
   setor_id: z.preprocess(
     (value) => value === "" ? undefined : value,
     z.coerce.number().int().positive().optional()
@@ -29,7 +36,7 @@ export const listPatrimoniosSchema = z.object({
   )
 });
 
-export type ListPatrimoniosInput = z.infer<typeof listPatrimoniosSchema>;
+export type ListPatrimoniosInput = z.infer<typeof ListPatrimoniosSchema>;
 
 export const createPatrimonioSchema = z.object({
     cd_patrimonial: z.coerce.number().int().positive(),

@@ -13,6 +13,8 @@ import { adminRoutes } from "./routes/admin.routes.js";
 import { publicRoutes } from "./routes/public.routes.js";
 import { setorRoutes } from "./routes/setor.routes.js";
 
+import { dashboardRoutes } from "./routes/dashboard.routes.js";
+
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -81,6 +83,7 @@ app.use((req, res, next) => {
 });
 
 app.use("/api/auth", authRoutes);
+app.use("/api/admin/dashboard", dashboardRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/public", publicRoutes);
 app.use("/api/admin/patrimonios", patrimonioRoutes);
@@ -93,3 +96,4 @@ app.get("/api/health", (_req, res) => {
 app.listen(PORT, "0.0.0.0", () => {
     console.log(`API disponivel na porta ${PORT}`);
 });
+

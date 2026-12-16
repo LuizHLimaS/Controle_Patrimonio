@@ -1,27 +1,48 @@
 import { prisma } from "../config/database.js";
 import type {ListPatrimoniosInput,CreatePatrimonioInput, UpdatePatrimonioInput } from "../validators/patrimonio.validator.js";
+import { randomUUID } from "node:crypto";
 
 //----------------READ----------------//
 
 export async function getAllPatrimonios(filters: ListPatrimoniosInput) {
-    const { page, limit, cd_patrimonial, setor_id, situacao } = filters;
+  const {
+    page,
+    limit,
+    cd_patrimonial,
+    descricao,
+    setor_id,
+    situacao
+  } = filters;
 
-    const where = {
-        deleted_at: null, 
+  const where = {
+    deleted_at: null,
 
-        ...(cd_patrimonial !== undefined && {cd_patrimonial}),
-        
-        ...(setor_id !== undefined && {setor_id}),
+    ...(cd_patrimonial !== undefined && {
+      cd_patrimonial
+    }),
 
-        ...(situacao !== undefined && {situacao: {
-            equals: situacao,
-            mode: "insensitive" as const
-        }})
-    };
+    ...(descricao !== undefined && {
+      descricao: {
+        contains: descricao,
+        mode: "insensitive" as const
+      }
+    }),
 
-    const skip = (page - 1) * limit;
+    ...(setor_id !== undefined && {
+      setor_id
+    }),
 
-     const [patrimonios, total] = await prisma.$transaction([
+    ...(situacao !== undefined && {
+      situacao: {
+        equals: situacao,
+        mode: "insensitive" as const
+      }
+    })
+  };
+
+  const skip = (page - 1) * limit;
+
+  const [patrimonios, total] = await prisma.$transaction([
     prisma.patrimonios.findMany({
       where,
       include: {
@@ -72,6 +93,25 @@ export async function getPatrimonioById(id: number) {
   });
 }
 
+
+export async function getAllSituacoes(): Promise<string[]> {
+  const resultado = await prisma.patrimonios.findMany({
+    where: {
+      deleted_at: null,
+    },
+    select: {
+      situacao: true,
+    },
+    distinct: ["situacao"],
+    orderBy: {
+      situacao: "asc",
+    },
+  });
+
+  return resultado.map((patrimonio) => patrimonio.situacao);
+}
+
+
 //----------------CREATE----------------//
 
 export async function createPatrimonio(
@@ -92,6 +132,7 @@ export async function createPatrimonio(
         const novoPatrimonio = await tx.patrimonios.create({
             data: {
                 cd_patrimonial: data.cd_patrimonial,
+                public_id: randomUUID(),
                 descricao: data.descricao ?? null,
                 setor_id: data.setor_id,
                 situacao: data.situacao,

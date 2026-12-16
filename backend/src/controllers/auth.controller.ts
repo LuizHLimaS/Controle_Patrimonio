@@ -1,6 +1,7 @@
 import {z} from "zod";
 import type { Request, Response } from "express";
 import { authenticateAdmin } from "../services/auth.service.js";
+import { prisma } from "../config/database.js";
 
 const loginSchema = z.object({
     email: z.string().email(),
@@ -35,7 +36,7 @@ export async function login(req: Request, res: Response) {
     });
     
     req.session.userid = user.id;
-    req.session.role = "ADMIN";
+    req.session.role = user.role;
 
     return res.json({
         message: "Login realizado com sucesso.",
@@ -68,10 +69,49 @@ export function logout(req: Request, res: Response) {
 });
 }
 
-export function me(req: Request, res: Response) {
-    return res.json({
-        authenticated: true,
-        userId: req.session.userid,
-        role: req.session.role
-    });
+export async function me(req: Request, res: Response) {
+    try {
+
+        const userId = req.session.userid;
+
+        if (!userId){
+            return res.status(401).json({
+                message: "Sessão inválida."
+            });
+        }
+
+        const user = await prisma.users.findUnique({
+            where: {
+                id: userId
+            },
+            select: {
+                id: true,
+                email: true,
+                role: true,
+                active: true
+            }
+        });
+
+        if (!user || !user.active) {
+            return res.status(401).json({
+                message: "Sessão inválida ou usuário inativo."
+            });
+        }
+
+        return res.json({
+            authenticated: true,
+            user: {
+                id: user.id,
+                email: user.email,
+                role: user.role
+            }
+        });
+
+    } catch (err) {
+        console.error("Erro ao verificar sessão:", err);
+
+        return res.status(500).json({
+            message: "Erro interno do servidor."
+        });
+    }
 }

@@ -1,9 +1,9 @@
 
 "use client";
 
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { authService, AuthError } from "@/services/auth.service";
-import { useCallback, useEffect, useState } from "react";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -14,40 +14,13 @@ export default function ProtectedRoute({
 }: ProtectedRouteProps) {
   const router = useRouter();
 
-  const [loading, setLoading] = useState(true);
-  const [authenticated, setAuthenticated] = useState(false);
-  const [error, setError] = useState("");
+  const { user, loading, error, checkSession } = useAuth();
 
-  const checkSession = useCallback(async () => {
-  setLoading(true);
-  setError("");
-
-  try {
-    await authService.getSession();
-    setAuthenticated(true);
-  } catch (err) {
-    if (err instanceof AuthError && err.status === 401) {
+  useEffect(() => {
+    if (!loading && !user && !error) {
       router.replace("/login");
-      return;
     }
-
-    setError(
-      err instanceof Error
-        ? err.message
-        : "Não foi possível verificar sua sessão."
-    );
-  } finally {
-    setLoading(false);
-  }
-}, [router]);
-
-useEffect(() => {
-  const timer = setTimeout(() => {
-    void checkSession();
-  }, 0);
-
-  return () => clearTimeout(timer);
-}, [checkSession]);
+  }, [loading, user, error, router]);
 
   if (loading) {
     return (
@@ -62,12 +35,10 @@ useEffect(() => {
   if (error) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-gray-50 px-4">
-        <p className="text-sm text-red-600">
-          {error}
-        </p>
+        <p className="text-sm text-red-600">{error}</p>
 
         <button
-          onClick={checkSession}
+          onClick={() => void checkSession()}
           className="rounded-lg bg-blue-700 px-5 py-2 text-sm font-medium text-white hover:bg-blue-800"
         >
           Tentar novamente
@@ -76,7 +47,7 @@ useEffect(() => {
     );
   }
 
-  if (!authenticated) {
+  if (!user) {
     return null;
   }
 

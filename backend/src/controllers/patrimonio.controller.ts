@@ -1,15 +1,15 @@
 
 import type { Request, Response } from "express";
 import { Prisma } from "@prisma/client";
-import { createPatrimonio, getAllPatrimonios, getPatrimonioById, updatePatrimonio, deletePatrimonio } from "../services/patrimonio.service.js";
-import { listPatrimoniosSchema, createPatrimonioSchema, updatePatrimonioSchema } from "../validators/patrimonio.validator.js";
+import { createPatrimonio, getAllPatrimonios, getPatrimonioById, updatePatrimonio, deletePatrimonio,   getAllSituacoes, } from "../services/patrimonio.service.js";
+import { ListPatrimoniosSchema, createPatrimonioSchema, updatePatrimonioSchema } from "../validators/patrimonio.validator.js";
 import { analisarPlanilha, compararSetores, prepararImportacao, confirmarImportacao, type DecisoesImportacao } from "../services/patrimonioImport.service.js";
 import { exportarPatrimoniosExcel } from "../services/patrimonioExport.service.js";
 import { uploadPlanilha } from "../middlewares/uploadPlanilha.middleware.js";
 
 export async function index(req: Request, res: Response) {
   try {
-    const parsed = listPatrimoniosSchema.safeParse(req.query);
+    const parsed = ListPatrimoniosSchema.safeParse(req.query);
 
     if (!parsed.success) {
       return res.status(400).json({
@@ -316,14 +316,31 @@ export async function prepareImport(
       !decisoes ||
       typeof decisoes !== "object" ||
       !Array.isArray(decisoes.decisoesSetores) ||
-      !Array.isArray(decisoes.decisoesSemSetor)
+      !Array.isArray(decisoes.decisoesSemSetor) ||
+  (
+    decisoes.correcoesCodigos !== undefined &&
+    !Array.isArray(decisoes.correcoesCodigos)
+  )
     ) {
       return res.status(400).json({
         message: "A estrutura das decisões é invalida",
         esperado: {
           decisoesSetores: [],
-          decisoesSemSetor: []
+          decisoesSemSetor: [],
+          correcoesCodigos: []
         }
+      });
+    }
+        if (
+          decisoes.correcoesCodigos?.some(
+            (correcao) =>
+            !Number.isInteger(correcao.linha) ||
+            correcao.linha <= 0 ||
+            !Number.isInteger(correcao.cd_patrimonial)
+          ) 
+    ) {
+      return res.status(400).json({
+        message: "Existem correções de códigos com dados inválidos."
       });
     }
 
@@ -380,9 +397,32 @@ export async function confirmImport(req: Request,res: Response) {
       !decisoes ||
       typeof decisoes !== "object" ||
       !Array.isArray(decisoes.decisoesSetores) ||
-      !Array.isArray(decisoes.decisoesSemSetor)
+      !Array.isArray(decisoes.decisoesSemSetor) ||
+  (
+    decisoes.correcoesCodigos !== undefined &&
+    !Array.isArray(decisoes.correcoesCodigos)
+  )
     ) {
-      return res.status(400).json({message: "A estrutura das decisões é inválida.",esperado: {decisoesSetores: [],decisoesSemSetor: []}});
+      return res.status(400).json({
+      message: "A estrutura das decisões é inválida.",
+      esperado: {
+      decisoesSetores: [],
+      decisoesSemSetor: [],
+      correcoesCodigos: []
+        }
+      });
+    }
+    if (
+      decisoes.correcoesCodigos?.some(
+        (correcao) =>
+          !Number.isInteger(correcao.linha) ||
+          correcao.linha <= 0 ||
+          !Number.isInteger(correcao.cd_patrimonial)
+      )
+    ) {
+      return res.status(400).json({
+        message: "Existem correções de códigos com dados inválidos."
+      });
     }
 
     const resultadoPlanilha = await analisarPlanilha(req.file.buffer);
@@ -443,6 +483,26 @@ export async function exportarPatrimonios(req: Request, res: Response) {
 
     return res.status(500).json({
       message: "Erro interno ao exportar patrimônios.",
+    });
+  }
+}
+
+export async function indexSituacoes(
+  req: Request,
+  res: Response
+) {
+  try {
+    const situacoes = await getAllSituacoes();
+
+    return res.status(200).json({
+      message: "Situações encontradas com sucesso.",
+      situacoes,
+    });
+  } catch (error) {
+    console.error("Erro ao buscar situações:", error);
+
+    return res.status(500).json({
+      message: "Erro interno ao buscar as situações dos patrimônios.",
     });
   }
 }

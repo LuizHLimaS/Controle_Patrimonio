@@ -9,6 +9,7 @@ datasource db {
 model Patrimonios {
   id             Int     @id @default(autoincrement())
   cd_patrimonial Int     @unique
+  public_id      String?   @unique
   descricao      String?
   setor_id Int
   setor    Setores @relation(fields: [setor_id], references: [id])

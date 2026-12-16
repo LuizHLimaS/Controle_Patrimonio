@@ -9,6 +9,7 @@ import {
     prepareImport,
     confirmImport,
     exportarPatrimonios,
+    indexSituacoes,
 } from "../controllers/patrimonio.controller.js";
 
 import { requireAdmin } from "../middlewares/auth.middleware.js";
@@ -17,6 +18,8 @@ import { uploadPlanilha } from "../middlewares/uploadPlanilha.middleware.js";
 export const patrimonioRoutes = Router();
 
 patrimonioRoutes.get("/", requireAdmin, index);
+
+patrimonioRoutes.get("/situacoes", requireAdmin, indexSituacoes);
 
 patrimonioRoutes.get("/export", requireAdmin, exportarPatrimonios);
 

@@ -1,3 +1,5 @@
+export type UserRole = "ADMIN" | "SUPER_ADMIN";
+
 export interface LoginCredentials {
   email: string;
   password: string;
@@ -6,7 +8,7 @@ export interface LoginCredentials {
 export interface AuthenticatedUser {
   id: number;
   email: string;
-  role: string;
+  role: UserRole;
 }
 
 export interface LoginResponse {
@@ -16,6 +18,5 @@ export interface LoginResponse {
 
 export interface SessionResponse {
   authenticated: true;
-  userId: number;
-  role: string;
+  user: AuthenticatedUser;
 }

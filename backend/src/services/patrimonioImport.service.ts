@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { Buffer } from "node:buffer";
 import { prisma } from "../config/database.js";
+import { randomUUID } from "node:crypto";
 
 export type PatrimonioImportado = {
   linha: number;
@@ -11,6 +12,12 @@ export type PatrimonioImportado = {
   data_movimentacao: Date | null;
   observacao: string | null;
   problemas: string[];
+  codigoExistente?: boolean;
+};
+
+export type DecisaoCodigo = {
+  linha: number;
+  cd_patrimonial: number;
 };
 
 export type DecisaoSetor = {
@@ -29,6 +36,7 @@ export type DecisaoSemSetor = {
 };
 
 export type DecisoesImportacao = {
+  correcoesCodigos?: DecisaoCodigo[];
   decisoesSetores: DecisaoSetor[];
   decisoesSemSetor: DecisaoSemSetor[];
 };
@@ -205,11 +213,66 @@ function validarLinhaPatrimonio(
   };
 }
 
+async function verificarCodigosExistentes(
+  patrimonios: PatrimonioImportado[]
+) {
+  const codigos = [
+    ...new Set(
+      patrimonios
+        .map((patrimonio) => patrimonio.cd_patrimonial)
+        .filter(
+          (codigo): codigo is number =>
+            codigo !== null &&
+            Number.isInteger(codigo) &&
+            codigo > 0
+        )
+    ),
+  ];
+
+  if (codigos.length === 0) {
+    return;
+  }
+
+  const existentes = await prisma.patrimonios.findMany({
+    where: {
+      cd_patrimonial: {
+        in: codigos,
+      },
+    },
+    select: {
+      cd_patrimonial: true,
+    },
+  });
+
+  const codigosExistentes = new Set(
+    existentes.map((patrimonio) => patrimonio.cd_patrimonial)
+  );
+
+  for (const patrimonio of patrimonios) {
+    if (
+      patrimonio.cd_patrimonial !== null &&
+      codigosExistentes.has(patrimonio.cd_patrimonial)
+    ) {
+      patrimonio.codigoExistente = true;
+
+      const mensagem = "Código patrimonial já cadastrado no sistema.";
+
+      if (!patrimonio.problemas.includes(mensagem)) {
+        patrimonio.problemas.push(mensagem);
+      }
+    } else {
+      patrimonio.codigoExistente = false;
+    }
+  }
+}
+
+
 export async function analisarPlanilha(buffer: Buffer) {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer);
 
   const worksheet = workbook.worksheets[0];
+
   if (!worksheet) {
     throw new Error("A planilha não possui nenhuma aba.");
   }
@@ -233,10 +296,17 @@ export async function analisarPlanilha(buffer: Buffer) {
     );
   });
 
+  // Verifica os códigos somente depois de ler todas as linhas.
+  await verificarCodigosExistentes(patrimonios);
+
   return {
     totalLinhas: patrimonios.length,
-    totalValidas: patrimonios.filter((item) => item.problemas.length === 0).length,
-    totalComErros: patrimonios.filter((item) => item.problemas.length > 0).length,
+    totalValidas: patrimonios.filter(
+      (item) => item.problemas.length === 0
+    ).length,
+    totalComErros: patrimonios.filter(
+      (item) => item.problemas.length > 0
+    ).length,
     setoresEncontrados: Array.from(setoresEncontrados),
     patrimonios,
   };
@@ -557,11 +627,151 @@ function resolverDecisoesSemSetor(
   return resolvidosPorLinha;
 }
 
+async function validarCodigosImportacao(
+  patrimonios: PatrimonioImportado[],
+  correcoes: DecisaoCodigo[],
+  erros: string[]
+): Promise<PatrimonioImportado[]> {
+  const decisoesPorLinha = new Map<number, DecisaoCodigo>();
+
+  for (const decisao of correcoes ?? []) {
+    if (decisoesPorLinha.has(decisao.linha)) {
+      continue;
+    }
+
+    decisoesPorLinha.set(decisao.linha, decisao);
+  }
+
+  const linhasExistentes = new Set(
+    patrimonios.map((patrimonio) => patrimonio.linha)
+  );
+
+  for (const linha of decisoesPorLinha.keys()) {
+    if (!linhasExistentes.has(linha)) {
+      erros.push(
+        `Foi enviada uma correção para uma linha inexistente: ${linha}.`
+      );
+    }
+  }
+
+  const mensagensCodigo = [
+    "Código patrimonial inválido ou não informado.",
+    "Código patrimonial repetido na própria planilha.",
+    "Código patrimonial já cadastrado no sistema.",
+  ];
+
+  const preparados = patrimonios.map((patrimonio) => {
+    const decisao = decisoesPorLinha.get(patrimonio.linha);
+
+    const codigo = decisao
+      ? decisao.cd_patrimonial
+      : patrimonio.cd_patrimonial;
+
+    const problemas = patrimonio.problemas.filter(
+      (problema) => !mensagensCodigo.includes(problema)
+    );
+
+    if (
+      codigo === null ||
+      !Number.isInteger(codigo) ||
+      codigo <= 0
+    ) {
+      problemas.push("Código patrimonial inválido ou não informado.");
+    }
+
+    return {
+      ...patrimonio,
+      cd_patrimonial: codigo,
+      codigoExistente: false,
+      problemas,
+    };
+  });
+
+  const codigosPorLinha = new Map<number, number[]>();
+
+  for (const patrimonio of preparados) {
+    const codigo = patrimonio.cd_patrimonial;
+
+    if (
+      codigo === null ||
+      !Number.isInteger(codigo) ||
+      codigo <= 0
+    ) {
+      continue;
+    }
+
+    const linhas = codigosPorLinha.get(codigo) ?? [];
+    linhas.push(patrimonio.linha);
+    codigosPorLinha.set(codigo, linhas);
+  }
+
+  for (const [codigo, linhas] of codigosPorLinha) {
+    if (linhas.length > 1) {
+      for (const patrimonio of preparados) {
+        if (linhas.includes(patrimonio.linha)) {
+          patrimonio.problemas.push(
+            "Código patrimonial repetido na própria planilha."
+          );
+
+        }
+      }
+    }
+  }
+
+  const codigosValidos = [
+    ...new Set(
+      preparados
+        .map((patrimonio) => patrimonio.cd_patrimonial)
+        .filter(
+          (codigo): codigo is number =>
+            codigo !== null &&
+            Number.isInteger(codigo) &&
+            codigo > 0
+        )
+    ),
+  ];
+
+  const existentes = await prisma.patrimonios.findMany({
+    where: {
+      cd_patrimonial: {
+        in: codigosValidos,
+      },
+    },
+    select: {
+      cd_patrimonial: true,
+    },
+  });
+
+  const codigosExistentes = new Set(
+    existentes.map((patrimonio) => patrimonio.cd_patrimonial)
+  );
+
+  for (const patrimonio of preparados) {
+    const codigo = patrimonio.cd_patrimonial;
+
+    if (codigo !== null && codigosExistentes.has(codigo)) {
+      patrimonio.codigoExistente = true;
+
+      patrimonio.problemas.push(
+        "Código patrimonial já cadastrado no sistema."
+      );
+
+    }
+  }
+
+  return preparados;
+}
+
 export async function prepararImportacao(
   patrimonios: PatrimonioImportado[],
   decisoes: DecisoesImportacao
 ) {
   const erros: string[] = [];
+  const patrimoniosValidados = await validarCodigosImportacao(
+    patrimonios,
+    decisoes.correcoesCodigos ?? [],
+    erros
+  );
 
   const setoresBanco = await prisma.setores.findMany({
     select: { id: true, nome: true },
@@ -569,7 +779,7 @@ export async function prepararImportacao(
 
   const { porNome: setoresPorNome, porId: setoresPorId } =
     indexarSetoresBanco(setoresBanco);
-  const gruposSetores = agruparSetoresPlanilha(patrimonios);
+  const gruposSetores = agruparSetoresPlanilha(patrimoniosValidados);
   const helpers = criarResolvedorSetores(setoresPorNome, setoresPorId, erros);
 
   const setoresResolvidos = resolverDecisoesDeSetores(
@@ -581,13 +791,13 @@ export async function prepararImportacao(
   );
 
   const setoresResolvidosPorLinha = resolverDecisoesSemSetor(
-    patrimonios,
+    patrimoniosValidados,
     decisoes.decisoesSemSetor,
     helpers,
     erros
   );
 
-  const patrimoniosPreparados: PatrimonioPreparado[] = patrimonios.map(
+  const patrimoniosPreparados: PatrimonioPreparado[] = patrimoniosValidados.map(
   (patrimonio) => {
     const setorResolvido = patrimonio.setor.trim()
       ? setoresResolvidos.get(normalizarNomeSetor(patrimonio.setor)) ?? null
@@ -605,10 +815,10 @@ export async function prepararImportacao(
     });
 
     for (const problema of problemasPendentes) {
-      erros.push(
-        `O patrimônio da linha ${patrimonio.linha} possui problemas: ${problema}`
-      );
-    }
+  erros.push(
+    `Patrimônio "${patrimonio.descricao || "Sem descrição"}" (linha ${patrimonio.linha}): ${problema}`
+  );
+}
 
     return {
       ...patrimonio,
@@ -757,6 +967,7 @@ export async function confirmarImportacao(
       const novoPatrimonio = await tx.patrimonios.create({
         data: {
           cd_patrimonial: patrimonio.cd_patrimonial,
+          public_id: randomUUID(),
           descricao: patrimonio.descricao,
           setor_id: setorId,
           data_movimentacao: patrimonio.data_movimentacao,

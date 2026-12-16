@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { requireAdmin } from "../middlewares/auth.middleware.js";
+import { gerarQrCode } from "../controllers/patrimonioQr.controller.js";
 
 export const adminRoutes = Router();
 
@@ -10,3 +11,5 @@ adminRoutes.get("/", (_req, res) => {
     message: "Área administrativa autorizada."
   });
 });
+
+adminRoutes.get("/patrimonios/:id/qrcode", gerarQrCode);
