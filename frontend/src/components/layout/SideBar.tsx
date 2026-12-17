@@ -8,6 +8,7 @@ import {
   Building2,
   Users,
 } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
 
 const navigationItems = [
     {
@@ -34,6 +35,8 @@ const navigationItems = [
 
 export default function Sidebar() {
     const pathname = usePathname();
+    const { user } = useAuth();
+    const isSuperAdmin = user?.role === "SUPER_ADMIN";
 
     return (
         <aside className="flex min-h-screen w-64 shrink-0 flex-col border-r border-slate-200 bg-white">
@@ -72,6 +75,12 @@ export default function Sidebar() {
                     </Link>
                 );
                 })}
+
+                {isSuperAdmin && (<Link href="/usuarios" className={`flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors ${pathname === "/usuarios"? "bg-blue-50 text-blue-700"                                : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`}>
+                        <Users size={20} strokeWidth={1.8} />
+                        Usuários
+                    </Link>
+                )}
             </nav>
 
             <div className="border-t border-slate-200 p-4">

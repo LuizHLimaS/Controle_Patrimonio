@@ -117,3 +117,29 @@ export async function deleteSetor(id: number) {
     where: { id }
   });
 }
+
+
+export async function getPatrimoniosBySetor(id: number) {
+  const setor = await prisma.setores.findUnique({
+    where: { id },
+  });
+
+  if (!setor) {
+    throw new Error("SETOR_NOT_FOUND");
+  }
+
+  return prisma.patrimonios.findMany({
+    where: {
+      setor_id: id,
+      deleted_at: null,
+    },
+    select: {
+      id: true,
+      cd_patrimonial: true,
+      descricao: true,
+    },
+    orderBy: {
+      cd_patrimonial: "asc",
+    },
+  });
+}

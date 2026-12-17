@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { authService } from "@/services/auth.service";
+import Link from "next/link";
 
 export default function LoginForm() {
   const router = useRouter();
@@ -100,7 +101,14 @@ export default function LoginForm() {
           </button>
         </div>
       </div>
-
+      <div className="flex justify-end -mt-2">
+        <Link
+          href="/esqueci-senha"
+          className="text-sm font-medium text-blue-700! transition hover:text-blue-800! hover:underline"
+        >
+          Esqueceu sua senha?
+        </Link>
+      </div>
       {error && (
         <div
           role="alert"

@@ -7,6 +7,8 @@ import helmet from "helmet";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
 import { patrimonioRoutes } from "./routes/patrimonio.routes.js";
+import { prisma } from "./config/database.js";
+import { bootstrapSuperAdmin } from "./services/bootstrap.service.js";
 import { pgPool } from "./config/database.js";
 import { authRoutes } from "./routes/auth.routes.js";
 import { adminRoutes } from "./routes/admin.routes.js";
@@ -14,6 +16,7 @@ import { publicRoutes } from "./routes/public.routes.js";
 import { setorRoutes } from "./routes/setor.routes.js";
 
 import { dashboardRoutes } from "./routes/dashboard.routes.js";
+import { usersRoutes } from "./routes/users.routes.js";
 
 
 const app = express();
@@ -56,12 +59,48 @@ app.use(session({
 
 const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 10, 
+    limit: 10,
     standardHeaders: "draft-8",
     legacyHeaders: false,
+    message: {
+        message: "Muitas tentativas de login. Tente novamente em 15 minutos.",
+    },
+});
+
+const forgotPasswordLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: {
+        message: "Muitas solicitações de recuperação. Tente novamente em 15 minutos.",
+    },
+});
+
+const verifyResetTokenLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: {
+        message: "Muitas tentativas de verificação. Tente novamente em 15 minutos.",
+    },
+});
+
+const resetPasswordLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: {
+        message: "Muitas tentativas de redefinição. Tente novamente em 15 minutos.",
+    },
 });
 
 app.use("/api/auth/login", loginLimiter);
+app.use("/api/auth/forgot-password", forgotPasswordLimiter);
+app.use("/api/auth/verify-reset-token", verifyResetTokenLimiter);
+app.use("/api/auth/reset-password", resetPasswordLimiter);
 
 app.use((req, res, next) => {
     const unsafeMethods = ["POST", "PUT", "PATCH", "DELETE"];
@@ -93,7 +132,27 @@ app.get("/api/health", (_req, res) => {
     res.status(200).json({status: "ok"});
 });
 
-app.listen(PORT, "0.0.0.0", () => {
-    console.log(`API disponivel na porta ${PORT}`);
-});
+app.use("/api/admin/usuarios", usersRoutes);
+
+async function startServer() {
+  try {
+    await prisma.$connect();
+
+    console.log("Conexão com o banco de dados estabelecida.");
+
+    await bootstrapSuperAdmin();
+
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`API disponível na porta ${PORT}`);
+    });
+  } catch (error) {
+    console.error("Erro ao inicializar o servidor:", error);
+
+    await prisma.$disconnect();
+
+    process.exit(1);
+  }
+}
+
+void startServer();
 

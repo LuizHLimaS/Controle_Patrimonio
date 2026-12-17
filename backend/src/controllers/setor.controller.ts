@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import type { Request, Response } from "express";
-import { createSetor } from "../services/setor.service.js";
+import { createSetor, getPatrimoniosBySetor } from "../services/setor.service.js";
 import { createSetorSchema, updateSetorSchema } from "../validators/setor.validator.js";
 import { getAllSetores, getSetorById, updateSetor, deleteSetor } from "../services/setor.service.js";
 
@@ -180,6 +180,40 @@ export async function destroy(req: Request, res: Response) {
 
     return res.status(500).json({
       message: "Erro interno ao excluir setor."
+    });
+  }
+}
+
+export async function listarPatrimoniosDoSetor(
+  req: Request,
+  res: Response
+) {
+  try {
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({
+        message: "ID do setor inválido.",
+      });
+    }
+
+    const patrimonios = await getPatrimoniosBySetor(id);
+
+    return res.status(200).json({
+      message: "Patrimônios do setor encontrados com sucesso.",
+      patrimonios,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.message === "SETOR_NOT_FOUND") {
+      return res.status(404).json({
+        message: "Setor não encontrado.",
+      });
+    }
+
+    console.error("Erro ao listar patrimônios do setor:", err);
+
+    return res.status(500).json({
+      message: "Erro interno ao listar patrimônios do setor.",
     });
   }
 }

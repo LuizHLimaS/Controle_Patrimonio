@@ -5,7 +5,8 @@ import {
   show,
   store,
   update,
-  destroy
+  destroy,
+  listarPatrimoniosDoSetor
 } from "../controllers/setor.controller.js";
 import { requireAdmin } from "../middlewares/auth.middleware.js";
 
@@ -16,3 +17,4 @@ setorRoutes.get("/:id", requireAdmin, show);
 setorRoutes.post("/", requireAdmin, store);
 setorRoutes.put("/:id", requireAdmin, update);
 setorRoutes.delete("/:id", requireAdmin, destroy);
+setorRoutes.get("/:id/patrimonios",requireAdmin,listarPatrimoniosDoSetor);

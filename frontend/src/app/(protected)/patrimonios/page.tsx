@@ -3,7 +3,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Eye, Pencil, QrCode, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Eye, Pencil, QrCode, Trash2, Download, Plus } from "lucide-react";
 import { patrimonioService } from "@/services/patrimonio.service";
 import { setorService } from "@/services/setor.service";
 
@@ -15,6 +16,7 @@ import type {
 import type { Setor } from "@/types/setor.types";
 
 export default function PatrimoniosPage() {
+  const router = useRouter();
   const [patrimonios, setPatrimonios] = useState<Patrimonio[]>([]);
   const [setores, setSetores] = useState<Setor[]>([]);
 
@@ -26,11 +28,45 @@ export default function PatrimoniosPage() {
   const [gerandoQrCodeId, setGerandoQrCodeId] = useState<number | null>(null);
   const [situacoes, setSituacoes] = useState<string[]>([]);
   const [situacaoSelecionada, setSituacaoSelecionada] = useState("");
+  const [exportando, setExportando] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState("");
   const [deletandoId, setDeletandoId] = useState<number | null>(null);
+  const [patrimonioParaInativar, setPatrimonioParaInativar] =
+  useState<Patrimonio | null>(null);
 
+
+  async function handleExportarExcel() {
+    setExportando(true);
+
+    try {
+      const arquivo = await patrimonioService.exportarExcel();
+
+      const url = window.URL.createObjectURL(arquivo);
+
+      const link = document.createElement("a");
+      link.href = url;
+
+      const dataAtual = new Date().toISOString().slice(0, 10);
+
+      link.download = `patrimonios_${dataAtual}.xlsx`;
+
+      document.body.appendChild(link);
+      link.click();
+
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      alert(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível exportar os patrimônios.",
+      );
+    } finally {
+      setExportando(false);
+    }
+  }
   const carregarPatrimonios = useCallback(
     async (page = 1) => {
       try {
@@ -133,30 +169,31 @@ export default function PatrimoniosPage() {
     void carregarPatrimonios(1);
   }
 
-async function handleExcluir(id: number) {
-  const confirmar = window.confirm(
-    "Deseja realmente inativar este patrimônio? O registro não será apagado definitivamente."
-  );
+    async function handleExcluir() {
+      if (!patrimonioParaInativar) return;
 
-  if (!confirmar) return;
+      const id = patrimonioParaInativar.id;
 
-  try {
-    setDeletandoId(id);
-    setErro("");
+      try {
+        setDeletandoId(id);
+        setErro("");
 
-    await patrimonioService.delete(id);
+        await patrimonioService.delete(id);
 
-    await carregarPatrimonios(pagination?.page ?? 1);
-  } catch (error) {
-    setErro(
-      error instanceof Error
-        ? error.message
-        : "Não foi possível inativar o patrimônio."
-    );
-  } finally {
-    setDeletandoId(null);
-  }
-}
+        setPatrimonioParaInativar(null);
+
+        await carregarPatrimonios(pagination?.page ?? 1);
+      } catch (error) {
+        setErro(
+          error instanceof Error
+            ? error.message
+            : "Não foi possível inativar o patrimônio."
+        );
+      } finally {
+        setDeletandoId(null);
+      }
+    }
+    
   async function handleGerarQrCode(id: number, codigo: number) {
     try {
       setGerandoQrCodeId(id);
@@ -168,7 +205,7 @@ async function handleExcluir(id: number) {
 
       const link = document.createElement("a");
       link.href = url;
-      link.download = `patrimonio-${id}-qrcode.png`;
+      link.download = `patrimonio-${codigo}-qrcode.png`;
 
       document.body.appendChild(link);
       link.click();
@@ -224,13 +261,23 @@ async function handleExcluir(id: number) {
             Consulte e gerencie os bens cadastrados.
           </p>
         </div>
+        <div className="space-x-6">
+        <button
+            type="button"
+            onClick={handleExportarExcel}
+            disabled={exportando}
+            className="inline-flex items-center gap-2 rounded-lg border border-green-600 px-4 py-2.5 text-sm font-medium text-green-700 transition hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download size={16} />
 
-        <Link
-          href="/patrimonios/cadastrar"
-          className="rounded-lg bg-blue-600 px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-700"
-        >
-          Cadastro de patrimônio
-        </Link>
+            {exportando ? "Exportando..." : "Exportar Planilha XLSX"}
+        </button>
+
+        <button onClick={() => router.push("/patrimonios/cadastrar")} className="inline-flex items-center gap-2 rounded-lg border border-blue-600 px-4 py-2.5 text-sm font-medium text-blue-700 transition hover:bg-green-50">
+          <Plus size={16} />
+          Cadastrar Patrimônio
+        </button>
+      </div>
       </div>
 
       <form
@@ -438,7 +485,7 @@ async function handleExcluir(id: number) {
                           type="button"
                           title="Inativar patrimônio"
                           disabled={deletandoId === patrimonio.id}
-                          onClick={() => void handleExcluir(patrimonio.id)}
+                          onClick={() => setPatrimonioParaInativar(patrimonio)}
                           className="inline-flex items-center justify-center rounded-lg bg-red-50 p-2 text-red-600 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <Trash2 size={17} />
@@ -487,6 +534,61 @@ async function handleExcluir(id: number) {
           </div>
         )}
       </div>
+      {patrimonioParaInativar && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-100">
+                <Trash2 className="text-red-600" size={20} />
+              </div>
+
+              <div>
+                <h2 className="text-lg font-semibold text-gray-900">
+                  Inativar patrimônio
+                </h2>
+
+                <p className="mt-2 text-sm text-gray-600">
+                  Tem certeza de que deseja inativar este patrimônio?
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 rounded-lg bg-gray-50 p-3">
+              <p className="text-sm font-medium text-gray-900">
+                Código: {patrimonioParaInativar.cd_patrimonial}
+              </p>
+
+              <p className="mt-1 text-sm text-gray-600">
+                {patrimonioParaInativar.descricao}
+              </p>
+            </div>
+
+            <p className="mt-4 text-sm text-gray-500">
+              O registro não será apagado definitivamente, apenas ficará inativo.
+            </p>
+
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={deletandoId !== null}
+                onClick={() => setPatrimonioParaInativar(null)}
+                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+
+              <button
+                type="button"
+                disabled={deletandoId !== null}
+                onClick={() => void handleExcluir()}
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {deletandoId !== null ? "Inativando..." : "Confirmar inativação"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

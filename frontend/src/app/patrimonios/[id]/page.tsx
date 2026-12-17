@@ -13,22 +13,6 @@ import type { PatrimonioPublico } from "@/types/patrimonio.types";
 
 type EstadoConsulta = "carregando" | "sucesso" | "erro";
 
-function formatarData(data: string | null): string {
-  if (!data) return "Não informada";
-
-  const dataFormatada = new Date(data);
-
-  if (Number.isNaN(dataFormatada.getTime())) {
-    return "Não informada";
-  }
-
-  return new Intl.DateTimeFormat("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(dataFormatada);
-}
 
 function CampoInformacao({
   titulo,
@@ -51,8 +35,8 @@ function CampoInformacao({
 }
 
 export default function PatrimonioPublicoPage() {
-  const params = useParams<{ publicId: string }>();
-  const publicId = params.publicId;
+  const params = useParams<{ id: string }>();
+  const publicId = params.id;
 
   const [patrimonio, setPatrimonio] =
     useState<PatrimonioPublico | null>(null);

@@ -178,3 +178,12 @@ export interface PatrimonioPublico {
     nome: string;
   };
 }
+
+export interface UpdatePatrimonioInput {
+  cd_patrimonial: number;
+  descricao: string;
+  setor_id: number;
+  situacao: string;
+  data_movimentacao?: string | null;
+  observacao?: string | null;
+}

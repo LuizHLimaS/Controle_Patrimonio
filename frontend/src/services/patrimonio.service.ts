@@ -8,6 +8,7 @@ import type {
   DecisoesImportacao,
   PrepareImportacaoResponse,
   ConfirmImportacaoResponse,
+  UpdatePatrimonioInput,
 } from "@/types/patrimonio.types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
@@ -192,5 +193,47 @@ export const patrimonioService = {
       },
       [422]
     )
-  }
+  },
+
+  async update(
+    id: number,
+    data: UpdatePatrimonioInput,
+  ): Promise<PatrimonioResponse> {
+    return request<PatrimonioResponse>(
+      `/api/admin/patrimonios/${id}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(data),
+      },
+    );
+  },
+
+  async exportarExcel(): Promise<Blob> {
+    if (!API_URL) {
+      throw new Error("URL da API não configurada.");
+    }
+
+    const response = await fetch(
+      `${API_URL}/api/admin/patrimonios/export`,
+      {
+        method: "GET",
+        credentials: "include",
+      },
+    );
+
+    if (!response.ok) {
+      let mensagem = "Não foi possível exportar os patrimônios.";
+
+      try {
+        const erro = await response.json();
+        mensagem = erro.message || mensagem;
+      } catch {
+        // Mantém a mensagem padrão caso a API não retorne JSON.
+      }
+
+      throw new Error(mensagem);
+    }
+
+    return await response.blob();
+  },
 };
