@@ -1115,6 +1115,6 @@ export async function confirmarImportacao(
     };
   }, {
     timeout: 30000,
-    maxWait: 10000,
+    maxWait: 120000,
   });
 }
