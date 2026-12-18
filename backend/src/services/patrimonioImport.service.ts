@@ -13,6 +13,7 @@ export type PatrimonioImportado = {
   observacao: string | null;
   problemas: string[];
   codigoExistente?: boolean;
+  codigoSugerido?: number | null;
 };
 
 export type DecisaoCodigo = {
@@ -296,8 +297,34 @@ export async function analisarPlanilha(buffer: Buffer) {
     );
   });
 
-  // Verifica os códigos somente depois de ler todas as linhas.
-  await verificarCodigosExistentes(patrimonios);
+  // Verifica os códigos originais no banco.
+await verificarCodigosExistentes(patrimonios);
+
+// Calcula sugestões sem alterar os códigos originais do preview.
+const patrimoniosParaSugestao = patrimonios.map((patrimonio) => ({
+  ...patrimonio,
+  problemas: [...patrimonio.problemas],
+}));
+
+const errosSugestoes: string[] = [];
+
+const patrimoniosComSugestoes = await validarCodigosImportacao(
+  patrimoniosParaSugestao,
+  [],
+  errosSugestoes
+);
+
+const sugestoesPorLinha = new Map(
+  patrimoniosComSugestoes.map((patrimonio) => [
+    patrimonio.linha,
+    patrimonio.codigoSugerido ?? null,
+  ])
+);
+
+for (const patrimonio of patrimonios) {
+  patrimonio.codigoSugerido =
+    sugestoesPorLinha.get(patrimonio.linha) ?? null;
+}
 
   return {
     totalLinhas: patrimonios.length,
@@ -627,6 +654,7 @@ function resolverDecisoesSemSetor(
   return resolvidosPorLinha;
 }
 
+
 async function validarCodigosImportacao(
   patrimonios: PatrimonioImportado[],
   correcoes: DecisaoCodigo[],
@@ -636,6 +664,9 @@ async function validarCodigosImportacao(
 
   for (const decisao of correcoes ?? []) {
     if (decisoesPorLinha.has(decisao.linha)) {
+      erros.push(
+        `A linha ${decisao.linha} recebeu mais de uma correção de código.`
+      );
       continue;
     }
 
@@ -660,107 +691,192 @@ async function validarCodigosImportacao(
     "Código patrimonial já cadastrado no sistema.",
   ];
 
-  const preparados = patrimonios.map((patrimonio) => {
+  // Identifica os códigos que vieram de correções manuais.
+  const codigosManuais = patrimonios.map((patrimonio) => {
     const decisao = decisoesPorLinha.get(patrimonio.linha);
 
-    const codigo = decisao
-      ? decisao.cd_patrimonial
-      : patrimonio.cd_patrimonial;
-
-    const problemas = patrimonio.problemas.filter(
-      (problema) => !mensagensCodigo.includes(problema)
-    );
-
-    if (
-      codigo === null ||
-      !Number.isInteger(codigo) ||
-      codigo <= 0
-    ) {
-      problemas.push("Código patrimonial inválido ou não informado.");
-    }
-
     return {
-      ...patrimonio,
-      cd_patrimonial: codigo,
-      codigoExistente: false,
-      problemas,
+      linha: patrimonio.linha,
+      codigo: decisao?.cd_patrimonial ?? null,
+      manual: Boolean(decisao),
     };
   });
 
-  const codigosPorLinha = new Map<number, number[]>();
-
-  for (const patrimonio of preparados) {
-    const codigo = patrimonio.cd_patrimonial;
-
-    if (
-      codigo === null ||
-      !Number.isInteger(codigo) ||
-      codigo <= 0
-    ) {
-      continue;
-    }
-
-    const linhas = codigosPorLinha.get(codigo) ?? [];
-    linhas.push(patrimonio.linha);
-    codigosPorLinha.set(codigo, linhas);
-  }
-
-  for (const [codigo, linhas] of codigosPorLinha) {
-    if (linhas.length > 1) {
-      for (const patrimonio of preparados) {
-        if (linhas.includes(patrimonio.linha)) {
-          patrimonio.problemas.push(
-            "Código patrimonial repetido na própria planilha."
-          );
-
-        }
-      }
-    }
-  }
-
-  const codigosValidos = [
+  // Busca os códigos originais e manuais que são numericamente válidos.
+  const codigosParaConsultar = [
     ...new Set(
-      preparados
-        .map((patrimonio) => patrimonio.cd_patrimonial)
-        .filter(
-          (codigo): codigo is number =>
-            codigo !== null &&
-            Number.isInteger(codigo) &&
-            codigo > 0
-        )
+      [
+        ...patrimonios.map((p) => p.cd_patrimonial),
+        ...codigosManuais.map((p) => p.codigo),
+      ].filter(
+        (codigo): codigo is number =>
+          codigo !== null &&
+          Number.isInteger(codigo) &&
+          codigo > 0
+      )
     ),
   ];
 
-  const existentes = await prisma.patrimonios.findMany({
-    where: {
-      cd_patrimonial: {
-        in: codigosValidos,
+  const [existentes, maiorCodigo] = await Promise.all([
+    codigosParaConsultar.length > 0
+      ? prisma.patrimonios.findMany({
+          where: {
+            cd_patrimonial: {
+              in: codigosParaConsultar,
+            },
+          },
+          select: {
+            cd_patrimonial: true,
+          },
+        })
+      : Promise.resolve([]),
+
+    prisma.patrimonios.aggregate({
+      _max: {
+        cd_patrimonial: true,
       },
-    },
-    select: {
-      cd_patrimonial: true,
-    },
-  });
+    }),
+  ]);
 
   const codigosExistentes = new Set(
-    existentes.map((patrimonio) => patrimonio.cd_patrimonial)
+    existentes.map((p) => p.cd_patrimonial)
   );
 
-  for (const patrimonio of preparados) {
-    const codigo = patrimonio.cd_patrimonial;
+  // Códigos manuais têm prioridade e não serão substituídos automaticamente.
+  const codigosManuaisValidos = codigosManuais
+    .filter(
+      (item) =>
+        item.manual &&
+        item.codigo !== null &&
+        Number.isInteger(item.codigo) &&
+        item.codigo > 0
+    )
+    .map((item) => item.codigo as number);
 
-    if (codigo !== null && codigosExistentes.has(codigo)) {
-      patrimonio.codigoExistente = true;
+  const contagemManuais = new Map<number, number>();
 
-      patrimonio.problemas.push(
-        "Código patrimonial já cadastrado no sistema."
+  for (const codigo of codigosManuaisValidos) {
+    contagemManuais.set(
+      codigo,
+      (contagemManuais.get(codigo) ?? 0) + 1
+    );
+  }
+
+  const codigosReservados = new Set(codigosManuaisValidos);
+  const codigosUtilizados = new Set<number>(codigosManuaisValidos);
+
+  let proximoCodigo = (maiorCodigo._max.cd_patrimonial ?? 0) + 1;
+
+  function gerarProximoCodigo(): number {
+    while (
+      codigosUtilizados.has(proximoCodigo) ||
+      codigosExistentes.has(proximoCodigo)
+    ) {
+      proximoCodigo++;
+    }
+
+    const codigo = proximoCodigo;
+
+    codigosUtilizados.add(codigo);
+    proximoCodigo++;
+
+    return codigo;
+  }
+
+  const preparados: PatrimonioImportado[] = patrimonios.map(
+    (patrimonio) => {
+      const decisao = decisoesPorLinha.get(patrimonio.linha);
+      const codigoOriginal = patrimonio.cd_patrimonial;
+
+      const codigoInformado = decisao
+        ? decisao.cd_patrimonial
+        : codigoOriginal;
+
+      const problemas = patrimonio.problemas.filter(
+        (problema) => !mensagensCodigo.includes(problema)
       );
 
+      const codigoValido =
+        codigoInformado !== null &&
+        Number.isInteger(codigoInformado) &&
+        codigoInformado > 0;
+
+      // Correção manual: mantém o valor informado e valida conflitos.
+      if (decisao) {
+        if (!codigoValido) {
+          problemas.push("Código patrimonial inválido ou não informado.");
+
+          return {
+            ...patrimonio,
+            cd_patrimonial: codigoInformado,
+            codigoSugerido: null,
+            codigoExistente: false,
+            problemas,
+          };
+        }
+
+        if ((contagemManuais.get(codigoInformado) ?? 0) > 1) {
+          problemas.push(
+            "Código patrimonial repetido na própria planilha."
+          );
+        }
+
+        if (codigosExistentes.has(codigoInformado)) {
+          problemas.push(
+            "Código patrimonial já cadastrado no sistema."
+          );
+        }
+
+        return {
+          ...patrimonio,
+          cd_patrimonial: codigoInformado,
+          codigoSugerido: null,
+          codigoExistente: codigosExistentes.has(codigoInformado),
+          problemas,
+        };
+      }
+
+      // Sem correção manual: preserva o código original quando possível.
+      const codigoOriginalValido =
+        codigoOriginal !== null &&
+        Number.isInteger(codigoOriginal) &&
+        codigoOriginal > 0;
+
+      const codigoDisponivel =
+        codigoOriginalValido &&
+        !codigosExistentes.has(codigoOriginal) &&
+        !codigosReservados.has(codigoOriginal) &&
+        !codigosUtilizados.has(codigoOriginal);
+
+      if (codigoDisponivel) {
+        codigosUtilizados.add(codigoOriginal);
+
+        return {
+          ...patrimonio,
+          cd_patrimonial: codigoOriginal,
+          codigoSugerido: null,
+          codigoExistente: false,
+          problemas,
+        };
+      }
+
+      // Código ausente, inválido, duplicado ou já cadastrado:
+      // gera um novo código sequencial.
+      const codigoGerado = gerarProximoCodigo();
+
+      return {
+        ...patrimonio,
+        cd_patrimonial: codigoGerado,
+        codigoSugerido: codigoGerado,
+        codigoExistente: false,
+        problemas,
+      };
     }
-  }
+  );
 
   return preparados;
 }
+
 
 export async function prepararImportacao(
   patrimonios: PatrimonioImportado[],

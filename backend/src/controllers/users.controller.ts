@@ -98,8 +98,15 @@ export async function store(req: Request, res: Response) {
       err instanceof Prisma.PrismaClientKnownRequestError &&
       err.code === "P2002"
     ) {
+      const target = err.meta?.target;
+
+      if(Array.isArray(target) && target.includes("email")) {
+        return res.status(409).json({
+          message: "Já existe um usuário com esse e-mail.",
+        });
+      }
       return res.status(409).json({
-        message: "Já existe um usuário com esse e-mail.",
+        message: "Já existe um registro com um dado que precisa ser único.",
       });
     }
 

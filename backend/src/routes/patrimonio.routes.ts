@@ -10,6 +10,7 @@ import {
     confirmImport,
     exportarPatrimonios,
     indexSituacoes,
+    proximoCodigo
 } from "../controllers/patrimonio.controller.js";
 
 import { requireAdmin } from "../middlewares/auth.middleware.js";
@@ -20,6 +21,8 @@ export const patrimonioRoutes = Router();
 patrimonioRoutes.get("/", requireAdmin, index);
 
 patrimonioRoutes.get("/situacoes", requireAdmin, indexSituacoes);
+
+patrimonioRoutes.get("/proximo-codigo", requireAdmin, proximoCodigo);
 
 patrimonioRoutes.get("/export", requireAdmin, exportarPatrimonios);
 

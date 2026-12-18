@@ -3,62 +3,88 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Pencil, UserPlus, Users, RefreshCw } from "lucide-react";
+import {
+  Pencil,
+  UserPlus,
+  Users,
+  RefreshCw,
+  UserCheck,
+  UserX,
+} from "lucide-react";
 
 import { usersService, UserError } from "@/services/users.service";
+import { useAuth } from "@/contexts/AuthContext";
 import type { User } from "@/types/users.types";
 
 export default function UsuariosPage() {
-    const [users, setUsers] = useState<User[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
+  const { user: currentUser } = useAuth();
+  const [usuarioSelecionado, setUsuarioSelecionado] = useState<User | null>(null);
+  const [users, setUsers] = useState<User[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [updatingUserId, setUpdatingUserId] = useState<number | null>(null);
 
-    const carregarUsuarios = useCallback(async () => {
+  const carregarUsuarios = useCallback(async () => {
     try {
-        setLoading(true);
-        setError("");
+      setLoading(true);
+      setError("");
 
-        const data = await usersService.getAll();
-        setUsers(Array.isArray(data) ? data : []);
+      const data = await usersService.getAll();
+      setUsers(Array.isArray(data) ? data : []);
     } catch (err) {
-        if (err instanceof UserError) {
+      if (err instanceof UserError) {
         setError(err.message);
-        } else {
+      } else {
         setError("Não foi possível carregar os usuários.");
-        }
+      }
     } finally {
-        setLoading(false);
+      setLoading(false);
     }
-    }, []);
+  }, []);
 
-    useEffect(() => {
-    let ativo = true;
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void carregarUsuarios();
+    }, 0);
 
-    usersService.getAll()
-        .then((data) => {
-        if (ativo) {
-            setUsers(data);
-        }
-        })
-        .catch((err) => {
-        if (!ativo) return;
+    return () => clearTimeout(timer);
+  }, [carregarUsuarios]);
 
-        if (err instanceof UserError) {
-            setError(err.message);
-        } else {
-            setError("Não foi possível carregar os usuários.");
-        }
-        })
-        .finally(() => {
-        if (ativo) {
-            setLoading(false);
-        }
-        });
+async function alterarStatus(user: User) {
+    const isOwnUser = currentUser?.id === user.id;
 
-    return () => {
-        ativo = false;
-    };
-    }, []);
+    if (user.active && isOwnUser) {
+      setError("Você não pode inativar sua própria conta.");
+      return;
+    }
+
+    const novoStatus = !user.active;
+
+    try {
+      setError("");
+      setUpdatingUserId(user.id);
+
+      const usuarioAtualizado = await usersService.updateStatus(user.id, {
+        active: novoStatus,
+      });
+
+      setUsers((current) =>
+        current.map((item) =>
+          item.id === usuarioAtualizado.id ? usuarioAtualizado : item
+        )
+      );
+
+      setUsuarioSelecionado(null);
+    } catch (err) {
+      if (err instanceof UserError) {
+        setError(err.message);
+      } else {
+        setError("Não foi possível alterar a situação do usuário.");
+      }
+    } finally {
+      setUpdatingUserId(null);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -74,10 +100,7 @@ export default function UsuariosPage() {
           </p>
         </div>
 
-        <Link
-          href="/usuarios/novo"
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700"
-        >
+        <Link href="usuarios/cadastrar" className="inline-flex items-center gap-2 rounded-lg border border-[#7e22ce]!  px-4 py-2.5 text-sm font-medium text-[#7e22ce]! transition hover:bg-green-50">
           <UserPlus size={18} />
           Cadastrar usuário
         </Link>
@@ -97,7 +120,7 @@ export default function UsuariosPage() {
           <button
             type="button"
             onClick={carregarUsuarios}
-            disabled={loading}
+            disabled={loading || updatingUserId !== null}
             className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-600 transition hover:bg-gray-50 disabled:opacity-50"
           >
             <RefreshCw
@@ -137,60 +160,108 @@ export default function UsuariosPage() {
               </thead>
 
               <tbody className="divide-y divide-gray-100">
-                {users.map((user) => (
-                  <tr
-                    key={user.id}
-                    className="transition hover:bg-gray-50"
-                  >
-                    <td className="px-5 py-4">
-                      <div className="font-medium text-gray-800">
-                        {user.username}
-                      </div>
+                {users.map((user) => {
+                  const isOwnUser = currentUser?.id === user.id;
+                  const updating = updatingUserId === user.id;
 
-                      <div className="mt-1 text-xs text-gray-500">
-                        {user.email}
-                      </div>
-                    </td>
+                  return (
+                    <tr
+                      key={user.id}
+                      className="transition hover:bg-gray-50"
+                    >
+                      <td className="px-5 py-4">
+                        <div className="font-medium text-gray-800">
+                          {user.username}
+                          {isOwnUser && (
+                            <span className="ml-2 text-xs text-gray-400">
+                              (Você)
+                            </span>
+                          )}
+                        </div>
 
-                    <td className="px-5 py-4">
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
-                          user.role === "SUPER_ADMIN"
-                            ? "bg-purple-100 text-purple-700"
-                            : "bg-blue-100 text-blue-700"
-                        }`}
-                      >
-                        {user.role === "SUPER_ADMIN"
-                          ? "Super Administrador"
-                          : "Administrador"}
-                      </span>
-                    </td>
+                        <div className="mt-1 text-xs text-gray-500">
+                          {user.email}
+                        </div>
+                      </td>
 
-                    <td className="px-5 py-4">
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
-                          user.active
-                            ? "bg-green-100 text-green-700"
-                            : "bg-gray-100 text-gray-600"
-                        }`}
-                      >
-                        {user.active ? "Ativo" : "Inativo"}
-                      </span>
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <div className="flex justify-end">
-                        <Link
-                          href={`/usuarios/${user.id}/editar`}
-                          title="Editar usuário"
-                          className="rounded-lg p-2 text-gray-500 transition hover:bg-blue-50 hover:text-blue-600"
+                      <td className="px-5 py-4">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
+                            user.role === "SUPER_ADMIN"
+                              ? "bg-purple-100 text-purple-700"
+                              : "bg-blue-100 text-blue-700"
+                          }`}
                         >
-                          <Pencil size={18} />
-                        </Link>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          {user.role === "SUPER_ADMIN"
+                            ? "Super Administrador"
+                            : "Administrador"}
+                        </span>
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
+                            user.active
+                              ? "bg-green-100 text-green-700"
+                              : "bg-gray-100 text-gray-600"
+                          }`}
+                        >
+                          {user.active ? "Ativo" : "Inativo"}
+                        </span>
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <div className="flex justify-end gap-1">
+                          <Link
+                            href={`/usuarios/${user.id}/editar`}
+                            title="Editar usuário"
+                            className="rounded-lg p-2 text-gray-500 transition hover:bg-blue-50 hover:text-blue-600"
+                          >
+                            <Pencil size={18} />
+                          </Link>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (user.active) {
+                                setUsuarioSelecionado(user);
+                              } else {
+                                void alterarStatus(user);
+                              }
+                            }}
+                            disabled={
+                              updatingUserId !== null ||
+                              (isOwnUser && user.active)
+                            }
+                            title={
+                              isOwnUser && user.active
+                                ? "Você não pode inativar sua própria conta"
+                                : user.active
+                                  ? "Inativar usuário"
+                                  : "Ativar usuário"
+                            }
+                            className={`rounded-lg p-2 transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                              user.active
+                                ? "text-gray-500 hover:bg-red-50 hover:text-red-600"
+                                : "text-gray-500 hover:bg-green-50 hover:text-green-600"
+                            }`}
+                          >
+                            {updating ? (
+                              <RefreshCw
+                                size={18}
+                                className="animate-spin"
+                              />
+                            ) : user.active ? (
+                              <UserX size={18} />
+                            ) : (
+                              <UserCheck size={18} />
+                            )}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -198,10 +269,78 @@ export default function UsuariosPage() {
 
         {!loading && !error && (
           <div className="border-t border-gray-200 px-5 py-3 text-xs text-gray-500">
-            {users.length} {users.length === 1 ? "usuário cadastrado" : "usuários cadastrados"}
+            {users.length}{" "}
+            {users.length === 1
+              ? "usuário cadastrado"
+              : "usuários cadastrados"}
           </div>
         )}
       </div>
+      {usuarioSelecionado && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+            <div className="mb-5 flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600">
+                <UserX size={22} />
+              </div>
+
+              <div>
+                <h2 className="text-lg font-semibold text-gray-800">
+                  Inativar usuário
+                </h2>
+
+                <p className="mt-1 text-sm text-gray-500">
+                  Tem certeza de que deseja inativar este usuário?
+                </p>
+              </div>
+            </div>
+
+            <div className="mb-5 rounded-lg border border-gray-200 bg-gray-50 p-4">
+              <p className="font-medium text-gray-800">
+                {usuarioSelecionado.username}
+              </p>
+
+              <p className="mt-1 text-sm text-gray-500">
+                {usuarioSelecionado.email}
+              </p>
+            </div>
+
+            <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-3">
+              <p className="text-sm text-red-700">
+                Ao inativar este usuário, ele perderá o acesso ao sistema.
+                Essa ação poderá ser revertida posteriormente.
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setUsuarioSelecionado(null)}
+                disabled={updatingUserId !== null}
+                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-600 transition hover:bg-gray-50 disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void alterarStatus(usuarioSelecionado)}
+                disabled={updatingUserId !== null}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:opacity-50"
+              >
+                {updatingUserId !== null ? (
+                  <>
+                    <RefreshCw size={16} className="animate-spin" />
+                    Inativando...
+                  </>
+                ) : (
+                  "Inativar usuário"
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

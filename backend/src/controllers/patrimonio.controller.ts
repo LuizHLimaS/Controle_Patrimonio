@@ -1,7 +1,7 @@
 
 import type { Request, Response } from "express";
 import { Prisma } from "@prisma/client";
-import { createPatrimonio, getAllPatrimonios, getPatrimonioById, updatePatrimonio, deletePatrimonio,   getAllSituacoes, } from "../services/patrimonio.service.js";
+import { createPatrimonio, getAllPatrimonios, getPatrimonioById, updatePatrimonio, deletePatrimonio,   getAllSituacoes, getProximoCodigoPatrimonial } from "../services/patrimonio.service.js";
 import { ListPatrimoniosSchema, createPatrimonioSchema, updatePatrimonioSchema } from "../validators/patrimonio.validator.js";
 import { analisarPlanilha, compararSetores, prepararImportacao, confirmarImportacao, type DecisoesImportacao } from "../services/patrimonioImport.service.js";
 import { exportarPatrimoniosExcel } from "../services/patrimonioExport.service.js";
@@ -503,6 +503,23 @@ export async function indexSituacoes(
 
     return res.status(500).json({
       message: "Erro interno ao buscar as situações dos patrimônios.",
+    });
+  }
+}
+
+export async function proximoCodigo(req: Request, res: Response) {
+  try {
+    const cd_patrimonial = await getProximoCodigoPatrimonial();
+
+    return res.status(200).json({
+      message: "Próximo código patrimonial encontrado com sucesso.",
+      cd_patrimonial,
+    });
+  } catch (error) {
+    console.error("Erro ao buscar próximo código patrimonial:", error);
+
+    return res.status(500).json({
+      message: "Erro interno ao buscar o próximo código patrimonial.",
     });
   }
 }

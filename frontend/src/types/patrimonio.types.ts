@@ -59,6 +59,7 @@ export interface PatrimonioImportado {
   linha: number;
   cd_patrimonial: number | null;
   codigoExistente?: boolean;
+  codigoSugerido?: number | null;
   descricao: string | null;
   setor: string;
   situacao: string;
@@ -138,6 +139,7 @@ export type SetorResolvidoImportacao =
     };
 
 export interface PatrimonioPreparado extends PatrimonioImportado {
+  codigoSugerido?: number | null;
   setorResolvido: SetorResolvidoImportacao | null;
 }
 

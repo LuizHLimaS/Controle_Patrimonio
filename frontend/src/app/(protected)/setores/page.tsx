@@ -139,10 +139,7 @@ export default function SetoresPage() {
           </p>
         </div>
 
-        <Link
-          href="/setores/cadastrar"
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700"
-        >
+        <Link href="/setores/cadastrar" className="inline-flex items-center gap-2 rounded-lg border border-[#c2410c]! px-4 py-2.5 text-sm font-medium text-[#c2410c]! transition hover:bg-green-50">
           <Plus size={18} />
           Cadastrar setor
         </Link>

@@ -36,15 +36,22 @@ export default function CadastroIndividualPage() {
 
     async function carregarDados() {
       try {
-        const [listaSetores, listaSituacoes] = await Promise.all([
-          setorService.getAll(),
-          patrimonioService.getAllSituacoes(),
-        ]);
+        const [listaSetores, listaSituacoes, proximoCodigo] =
+          await Promise.all([
+            setorService.getAll(),
+            patrimonioService.getAllSituacoes(),
+            patrimonioService.getProximoCodigo(),
+          ]);
 
         if (!ativo) return;
 
         setSetores(listaSetores);
         setSituacoes(listaSituacoes);
+
+        setFormulario((anterior) => ({
+          ...anterior,
+          cd_patrimonial: String(proximoCodigo.cd_patrimonial),
+        }));
       } catch (error) {
         if (!ativo) return;
 

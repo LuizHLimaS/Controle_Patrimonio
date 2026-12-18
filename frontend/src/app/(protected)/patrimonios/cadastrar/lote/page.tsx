@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { patrimonioService } from "@/services/patrimonio.service";
@@ -19,6 +20,9 @@ import type {
 export default function ImportarPatrimoniosLotePage() {
   const router = useRouter();
 
+  const [codigosSugeridosAplicados, setCodigosSugeridosAplicados] =
+    useState<Set<number>>(new Set());
+
   const [arquivo, setArquivo] = useState<File | null>(null);
 
   const [preview, setPreview] =
@@ -26,6 +30,8 @@ export default function ImportarPatrimoniosLotePage() {
 
   const [correcoesCodigos, setCorrecoesCodigos] =
     useState<Record<number, string>>({});
+  const [linhasCodigosEditados, setLinhasCodigosEditados] =
+    useState<Set<number>>(new Set());
 
   const [decisoesSetores, setDecisoesSetores] =
     useState<DecisaoSetor[]>([]);
@@ -59,14 +65,9 @@ export default function ImportarPatrimoniosLotePage() {
         await patrimonioService.previewImport(arquivo);
 
       setPreview(resultado);
-      setCorrecoesCodigos(
-        Object.fromEntries(
-            resultado.patrimonios.map((patrimonio) => [
-            patrimonio.linha,
-            patrimonio.cd_patrimonial?.toString() ?? "",
-            ])
-        )
-      );
+      
+      setCodigosSugeridosAplicados(new Set());
+      setLinhasCodigosEditados(new Set());
       setDecisoesSetores([]);
       setDecisoesSemSetor([]);
     } catch (error) {
@@ -80,16 +81,22 @@ export default function ImportarPatrimoniosLotePage() {
     }
   }
 
-  function atualizarCodigo(linha: number, codigo: string) {
-    setCorrecoesCodigos((atuais) => ({
-        ...atuais,
-        [linha]: codigo,
-    }));
+function atualizarCodigo(linha: number, codigo: string) {
+  setCorrecoesCodigos((atuais) => ({
+    ...atuais,
+    [linha]: codigo,
+  }));
 
-    setPreparacao(null);
-    setConfirmacao(null);
-    setErro("");
-    }
+  setLinhasCodigosEditados((atuais) => {
+    const novasLinhas = new Set(atuais);
+    novasLinhas.add(linha);
+    return novasLinhas;
+  });
+
+  setPreparacao(null);
+  setConfirmacao(null);
+  setErro("");
+}
 
   function atualizarDecisaoSetor(
     nomePlanilha: string,
@@ -155,8 +162,8 @@ export default function ImportarPatrimoniosLotePage() {
 function obterCorrecoesCodigos(): DecisaoCodigo[] | null {
   const correcoes: DecisaoCodigo[] = [];
 
-  for (const [linhaTexto, valor] of Object.entries(correcoesCodigos)) {
-    const linha = Number(linhaTexto);
+  for (const linha of linhasCodigosEditados) {
+    const valor = correcoesCodigos[linha] ?? "";
     const codigo = Number(valor);
 
     const patrimonio = preview?.patrimonios.find(
@@ -245,6 +252,50 @@ function obterCorrecoesCodigos(): DecisaoCodigo[] | null {
     return null;
   }
 
+function aplicarCodigosSugeridos() {
+  if (!preview) return;
+
+  const sugeridos = preview.patrimonios.filter(
+    (patrimonio) =>
+      patrimonio.codigoSugerido != null &&
+      patrimonio.codigoSugerido > 0
+  );
+
+  if (sugeridos.length === 0) {
+    setErro("Não existem códigos sugeridos para aplicar.");
+    return;
+  }
+
+  setCorrecoesCodigos((atuais) => {
+    const atualizados = { ...atuais };
+
+    for (const patrimonio of sugeridos) {
+      atualizados[patrimonio.linha] =
+        patrimonio.codigoSugerido!.toString();
+    }
+
+    return atualizados;
+  });
+
+  setLinhasCodigosEditados((atuais) => {
+    const novasLinhas = new Set(atuais);
+
+    for (const patrimonio of sugeridos) {
+      novasLinhas.add(patrimonio.linha);
+    }
+
+    return novasLinhas;
+  });
+
+  setCodigosSugeridosAplicados(
+    new Set(sugeridos.map((patrimonio) => patrimonio.linha))
+  );
+
+  setPreparacao(null);
+  setConfirmacao(null);
+  setErro("");
+}
+
   async function handlePrepare() {
     if (!arquivo || !preview) return;
 
@@ -258,6 +309,7 @@ function obterCorrecoesCodigos(): DecisaoCodigo[] | null {
     setLoading(true);
     setErro("");
     setPreparacao(null);
+    setCodigosSugeridosAplicados(new Set());
 
     try {
       const correcoesCodigos = obterCorrecoesCodigos();
@@ -273,12 +325,13 @@ function obterCorrecoesCodigos(): DecisaoCodigo[] | null {
         };
 
       const resultado =
-        await patrimonioService.prepareImport(
-          arquivo,
-          decisoes
-        );
+  await patrimonioService.prepareImport(
+    arquivo,
+    decisoes
+  );
 
-      setPreparacao(resultado);
+setPreparacao(resultado);
+
     } catch (error) {
       setErro(
         error instanceof Error
@@ -305,11 +358,25 @@ function obterCorrecoesCodigos(): DecisaoCodigo[] | null {
 
     try {
 
-        const correcoesCodigos = obterCorrecoesCodigos();
+        const correcoesCodigos: DecisaoCodigo[] =
+        preparacao.patrimonios.map((patrimonio) => ({
+          linha: patrimonio.linha,
+          cd_patrimonial: patrimonio.cd_patrimonial ?? 0,
+        }));
 
-        if (correcoesCodigos === null) {
+      const codigoInvalido = correcoesCodigos.find(
+        (item) =>
+          !Number.isInteger(item.cd_patrimonial) ||
+          item.cd_patrimonial <= 0
+      );
+
+      if (codigoInvalido) {
+        setErro(
+          `O patrimônio da linha ${codigoInvalido.linha} não possui um código válido na preparação. Prepare a importação novamente.`
+        );
+
         return;
-        }
+      }
 
         const decisoes: DecisoesImportacao = {
         decisoesSetores,
@@ -387,6 +454,8 @@ function obterCorrecoesCodigos(): DecisaoCodigo[] | null {
                 setPreview(null);
                 setPreparacao(null);
                 setCorrecoesCodigos({});
+                setLinhasCodigosEditados(new Set());
+                setCodigosSugeridosAplicados(new Set());
                 setConfirmacao(null);
                 setDecisoesSetores([]);
                 setDecisoesSemSetor([]);
@@ -833,9 +902,32 @@ function obterCorrecoesCodigos(): DecisaoCodigo[] | null {
 
             
             <section className="mt-8 rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
-            <h2 className="text-lg font-semibold text-gray-900">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <h2 className="text-lg font-semibold text-gray-900">
                 5. Revisar códigos patrimoniais
-            </h2>
+              </h2>
+
+              <button
+                type="button"
+                onClick={aplicarCodigosSugeridos}
+                disabled={
+                  !preview ||
+                  !preview.patrimonios.some(
+                    (patrimonio) =>
+                      patrimonio.codigoSugerido != null &&
+                      patrimonio.codigoSugerido > 0
+                  )
+                }
+                className="inline-flex items-center justify-center gap-2 rounded-md
+                  border border-blue-200 bg-blue-50 px-4 py-2
+                  text-sm font-medium text-blue-700
+                  hover:bg-blue-100
+                  disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <RefreshCw size={16} />
+                Aplicar códigos sugeridos
+              </button>
+            </div>
 
             <p className="mt-1 text-sm text-gray-500">
                 Confira os códigos identificados na planilha. Você pode corrigir
@@ -881,21 +973,26 @@ function obterCorrecoesCodigos(): DecisaoCodigo[] | null {
                         </td>
 
                         <td className="p-3 min-w-48">
-                        {patrimonio.codigoExistente ? (
-                            <span className="text-red-600">
-                            Código já cadastrado
+                        {codigosSugeridosAplicados.has(patrimonio.linha) ? (
+                            <span className="inline-flex items-center gap-1.5 font-medium text-green-700">
+                              <RefreshCw size={14} />
+                              Código substituído
                             </span>
-                        ) : patrimonio.problemas.some((problema) =>
-                            problema.includes("Código")
+                          ) : patrimonio.codigoExistente ? (
+                            <span className="font-medium text-red-600">
+                              Código já cadastrado
+                            </span>
+                          ) : patrimonio.problemas.some((problema) =>
+                              problema.includes("Código")
                             ) ? (
                             <span className="text-amber-600">
-                            Código precisa de atenção
+                              Código precisa de atenção
                             </span>
-                        ) : (
+                          ) : (
                             <span className="text-green-600">
-                            Sem problemas identificados
+                              Sem problemas identificados
                             </span>
-                        )}
+                          )}
                         </td>
                     </tr>
                     ))}

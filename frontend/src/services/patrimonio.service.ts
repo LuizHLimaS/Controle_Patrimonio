@@ -236,4 +236,10 @@ export const patrimonioService = {
 
     return await response.blob();
   },
+
+  async getProximoCodigo(): Promise<{ message: string; cd_patrimonial: number }> {
+  return request<{ message: string; cd_patrimonial: number }>(
+    "/api/admin/patrimonios/proximo-codigo"
+  );
+},
 };

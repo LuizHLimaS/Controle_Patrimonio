@@ -50,7 +50,7 @@ export default function Header() {
 
       <div className="flex items-center gap-5">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-blue-700">
+          <div className={`flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 transition-colors duration-500 ease-in-out ${user?.role === 'ADMIN' ? 'text-blue-600' : 'text-purple-600'}`}>
             <UserRound size={20} />
           </div>
 

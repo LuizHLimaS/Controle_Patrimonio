@@ -111,6 +111,15 @@ export async function getAllSituacoes(): Promise<string[]> {
   return resultado.map((patrimonio) => patrimonio.situacao);
 }
 
+export async function getProximoCodigoPatrimonial(): Promise<number> {
+  const resultado = await prisma.patrimonios.aggregate({
+    _max: {
+      cd_patrimonial: true,
+    },
+  });
+
+  return (resultado._max.cd_patrimonial ?? 0) + 1;
+}
 
 //----------------CREATE----------------//
 
