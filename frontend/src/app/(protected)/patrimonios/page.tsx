@@ -261,7 +261,7 @@ export default function PatrimoniosPage() {
             Consulte e gerencie os bens cadastrados.
           </p>
         </div>
-        <div className="space-x-6">
+        <div className="space-x-6 space-y-3">
         <button
             type="button"
             onClick={handleExportarExcel}

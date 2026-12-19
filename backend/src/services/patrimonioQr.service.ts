@@ -1,4 +1,3 @@
-
 import QRCode from "qrcode";
 import { prisma } from "../config/database.js";
 

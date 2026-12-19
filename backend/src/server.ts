@@ -143,7 +143,7 @@ async function startServer() {
     await bootstrapSuperAdmin();
 
     app.listen(PORT, "0.0.0.0", () => {
-      console.log(`API disponível na porta ${PORT}`);
+      console.log(`API disponível na porta http://0.0.0:${PORT}`);
     });
   } catch (error) {
     console.error("Erro ao inicializar o servidor:", error);

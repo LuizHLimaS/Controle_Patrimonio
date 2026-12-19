@@ -63,7 +63,8 @@ export default function NovoUsuarioPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <main className="space-y-6 max-w-3xl mx-auto">
+
       {/* Cabeçalho */}
       <div>
         <Link
@@ -149,7 +150,7 @@ export default function NovoUsuarioPage() {
               maxLength={128}
               autoComplete="new-password"
               className={`w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm outline-none transition ${role === 'ADMIN' ? 'focus:border-blue-600' : 'focus:border-purple-600'} focus:ring-2 focus:ring-blue-100 disabled:bg-gray-100`}
-            />
+              />
 
             <p className="mt-1.5 text-xs text-gray-500">
               A senha deverá possuir pelo menos 12 caracteres.
@@ -198,7 +199,7 @@ export default function NovoUsuarioPage() {
             <Link
               href="/usuarios"
               className="inline-flex items-center justify-center rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
-            >
+              >
               Cancelar
             </Link>
 
@@ -206,13 +207,13 @@ export default function NovoUsuarioPage() {
               type="submit"
               disabled={loading}
               className={`inline-flex items-center justify-center gap-2 rounded-lg border px-5 py-2.5 text-sm font-medium transition text-white disabled:cursor-not-allowed disabled:opacity-60 ${role === 'ADMIN' ? 'bg-blue-600 hover:bg-blue-700' :  'bg-purple-600 hover:bg-purple-700'}`}
-            >
+              >
               <Save size={17} />
               {loading ? "Cadastrando..." : "Cadastrar usuário"}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </main>
   );
 }

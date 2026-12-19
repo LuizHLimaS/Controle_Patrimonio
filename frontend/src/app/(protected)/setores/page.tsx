@@ -150,8 +150,8 @@ export default function SetoresPage() {
           {erro}
         </div>
       )}
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <div className="mx-auto p-5 max-w-[1500px] space-y-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 w-max">
         <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <p className="text-sm font-medium text-gray-500">
             Total de setores
@@ -190,7 +190,7 @@ export default function SetoresPage() {
                   <td
                     colSpan={3}
                     className="px-5 py-10 text-center text-gray-500"
-                  >
+                    >
                     Carregando setores...
                   </td>
                 </tr>
@@ -199,7 +199,7 @@ export default function SetoresPage() {
                   <td
                     colSpan={3}
                     className="px-5 py-10 text-center text-gray-500"
-                  >
+                    >
                     Nenhum setor cadastrado.
                   </td>
                 </tr>
@@ -244,6 +244,7 @@ export default function SetoresPage() {
             </tbody>
           </table>
         </div>
+      </div>
       </div>
       {modalAberto && setorSelecionado && (
         <div
